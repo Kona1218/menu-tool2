@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>会計ツール（カテゴリタブ・検索・その他5行／iPhone対応）</title>
+<style>
+  :root { --accent: #2b6cb0; --bg: #f7fafc; --text: #1a202c; --muted:#718096; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); margin:0; }
+  header { position: sticky; top:0; background:#fff; border-bottom:1px solid #e2e8f0; padding:10px 12px; z-index:100; }
+  h1 { font-size:18px; margin:0; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; align-items:center; }
+  .btn { padding:8px 12px; border-radius:8px; border:1px solid #cbd5e0; background:#fff; color:#2d3748; font-weight:600; }
+  .btn.primary { background: var(--accent); color:#fff; border-color: var(--accent); }
+  input[type=text], input[type=number], select { padding:8px; border:1px solid #cbd5e0; border-radius:6px; font-size:14px; }
+  .tabs { display:flex; gap:8px; overflow-x:auto; padding:8px 0; }
+  .tab { flex:0 0 auto; padding:8px 12px; border-radius:999px; border:1px solid #cbd5e0; background:#fff; cursor:pointer; }
+  .tab.active { background: var(--accent); color:#fff; border-color: var(--accent); }
+  .container { padding: 12px; }
+  .item { display:grid; grid-template-columns: 1fr auto 90px 100px; gap:8px; align-items:center; background:#fff; border:1px solid #e2e8f0; padding:10px; border-radius:8px; margin-bottom:8px; }
+  .item .name { font-weight:600; }
+  .item .cat { font-size:11px; color:var(--muted); }
+  .item .price { text-align:right; font-variant-numeric: tabular-nums; }
+  .sticky-total { position: sticky; bottom:0; background:#fff; border-top:1px solid #e2e8f0; padding:10px 12px; display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .tot { font-size:14px; font-weight:700; }
+  details { margin-top:6px; }
+  summary { cursor:pointer; font-weight:600; }
+  .note { font-size:12px; color:var(--muted); }
+  .section-title { font-size:16px; font-weight:700; margin:12px 0 8px; }
+  .other-row { display:grid; grid-template-columns: 1.2fr 0.8fr 90px 100px; gap:8px; align-items:center; background:#fff; border:1px dashed #cbd5e0; padding:10px; border-radius:8px; margin-bottom:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>会計ツール（カテゴリタブ・検索・その他5行）</h1>
+  <div class="controls">
+    <input type="text" id="searchBox" placeholder="品名検索" style="flex:1; min-width:160px;" />
+    <button class="btn" id="clearBtn">数量を一括消去</button>
+    <button class="btn" id="printBtn">印刷／PDF</button>
+    <details>
+      <summary>設定</summary>
+      <div style="display:grid; grid-template-columns: auto auto auto; gap:8px; padding-top:8px;">
+        <label>税率(%) <input type="number" id="taxRate" min="0" step="0.1" value="10"/></label>
+        <label>丸め単位(円)
+          <select id="roundUnit">
+            <option value="1">1</option>
+            <option value="10">10</option>
+          </select>
+        </label>
+        <label>丸め方法
+          <select id="roundMethod">
+            <option value="round">四捨五入</option>
+            <option value="floor">切り捨て</option>
+          </select>
+        </label>
+        <span class="note">メニューの税込単価は表示のために丸め適用、その他メニューは税込単価をそのまま使用します。</span>
+      </div>
+    </details>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</header>
+<div class="container">
+  <div id="list"></div>
+  <div class="section-title">その他メニュー（税込手入力・5行）</div>
+  <div id="otherList"></div>
+  <div class="note" style="margin-top:6px;">※「その他メニュー」は税込単価を直接入力します（税率設定の影響を受けません）。</div>
+</div>
+<div class="sticky-total">
+  <div class="tot">数量合計: <span id="qtyTotal">0</span></div>
+  <div class="tot">税込み合計: <span id="grandTotal">¥0</span></div>
+  <div class="settings note">税率: <span id="infoRate">10%</span></div>
+</div>
+<script>
+const formatter = new Intl.NumberFormat('ja-JP', { style:'currency', currency:'JPY' });
+const items = [{"sheet": "メニュー", "category": "ビール", "name_ja": "大生", "price_ex": 800.0, "price_in": 880.0}, {"sheet": "メニュー", "category": "ビール", "name_ja": "中生", "price_ex": 600.0, "price_in": 660.0}, {"sheet": "メニュー", "category": "ビール", "name_ja": "小生", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "ビール", "name_ja": "赤星大瓶", "price_ex": 720.0, "price_in": 792.0}, {"sheet": "メニュー", "category": "ビール", "name_ja": "赤星中瓶", "price_ex": 590.0, "price_in": 649.0}, {"sheet": "メニュー", "category": "ビール", "name_ja": "黒ラベル大瓶", "price_ex": 720.0, "price_in": 792.0}, {"sheet": "メニュー", "category": "ビール", "name_ja": "ノンアルコール", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "ビール", "name_ja": "ホッピーセット（白・黒）", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "ビール", "name_ja": "ホッピー中", "price_ex": 290.0, "price_in": 319.0}, {"sheet": "メニュー", "category": "ビール", "name_ja": "ホッピー外", "price_ex": 260.0, "price_in": 286.0}, {"sheet": "メニュー", "category": "日本酒", "name_ja": "コップ酒（カウンターのみ）熱・常・冷", "price_ex": 380.0, "price_in": 418.0}, {"sheet": "メニュー", "category": "日本酒", "name_ja": "日本酒一合（テーブルのみ）", "price_ex": 400.0, "price_in": 440.0}, {"sheet": "メニュー", "category": "日本酒", "name_ja": "日本酒二合（テーブルのみ）", "price_ex": 800.0, "price_in": 880.0}, {"sheet": "メニュー", "category": "サワー類", "name_ja": "氷彩サワー", "price_ex": 350.0, "price_in": 385.0}, {"sheet": "メニュー", "category": "サワー類", "name_ja": "チューハイ　※レモンスライス", "price_ex": 360.0, "price_in": 396.0}, {"sheet": "メニュー", "category": "サワー類　390", "name_ja": "レモンサワー", "price_ex": 390.0, "price_in": 429.0}, {"sheet": "メニュー", "category": "サワー類　390", "name_ja": "バイスサワー", "price_ex": 390.0, "price_in": 429.0}, {"sheet": "メニュー", "category": "サワー類　390", "name_ja": "ゆずはちみつサワー", "price_ex": 390.0, "price_in": 429.0}, {"sheet": "メニュー", "category": "サワー類　390", "name_ja": "ウーロンハイ", "price_ex": 390.0, "price_in": 429.0}, {"sheet": "メニュー", "category": "サワー類　390", "name_ja": "ピンクグレープフルーツサワー", "price_ex": 390.0, "price_in": 429.0}, {"sheet": "メニュー", "category": "サワー類", "name_ja": "カシス", "price_ex": 440.0, "price_in": 484.0}, {"sheet": "メニュー", "category": "サワー類", "name_ja": "翠ジン", "price_ex": 440.0, "price_in": 484.0}, {"sheet": "メニュー", "category": "サワー類　450", "name_ja": "青汁ハイ", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "サワー類　450", "name_ja": "梅干しサワー", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "サワー類　450", "name_ja": "塩トマトサワー", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "サワー類　450", "name_ja": "濃いめのレモンサワー", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "サワー類　450", "name_ja": "生レモンサワー", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "サワー類　450", "name_ja": "つぶつぶキウイサワー", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "サワー類", "name_ja": "メガレモン", "price_ex": 600.0, "price_in": 660.0}, {"sheet": "メニュー", "category": "サワー類", "name_ja": "メガタコハイ", "price_ex": 600.0, "price_in": 660.0}, {"sheet": "メニュー", "category": "サワー類", "name_ja": "宝クラフトチューハイ", "price_ex": 630.0, "price_in": 693.0}, {"sheet": "メニュー", "category": "梅酒", "name_ja": "梅酒", "price_ex": 440.0, "price_in": 484.0}, {"sheet": "メニュー", "category": "ワイン", "name_ja": "カップワイン赤", "price_ex": 490.0, "price_in": 539.0}, {"sheet": "メニュー", "category": "焼酎", "name_ja": "甲類（（R、水割、湯割）", "price_ex": null, "price_in": 0.0}, {"sheet": "メニュー", "category": "焼酎", "name_ja": "和ら麦（R、水割、湯割、麦炭）", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "焼酎", "name_ja": "からり芋（（R、水割、湯割、芋炭）", "price_ex": 450.0, "price_in": 495.0}, {"sheet": "メニュー", "category": "追加・焼酎", "name_ja": "甲類  　ダブル　＋", "price_ex": 190.0, "price_in": 209.0}, {"sheet": "メニュー", "category": "追加・焼酎", "name_ja": "芋・麦　ダブル　＋", "price_ex": 210.0, "price_in": 231.0}, {"sheet": "メニュー", "category": "ウイスキー", "name_ja": "かしら屋ハイボール", "price_ex": 290.0, "price_in": 319.0}, {"sheet": "メニュー", "category": "ウイスキー", "name_ja": "メガサイズ／かしら屋ハイボール", "price_ex": 500.0, "price_in": 550.0}, {"sheet": "メニュー", "category": "ウイスキー", "name_ja": "角ハイボール", "price_ex": 440.0, "price_in": 484.0}, {"sheet": "メニュー", "category": "ウイスキー", "name_ja": "ジンジャーハイボール", "price_ex": 470.0, "price_in": 517.0}, {"sheet": "メニュー", "category": "ウイスキー", "name_ja": "コークハイボール", "price_ex": 470.0, "price_in": 517.0}, {"sheet": "メニュー", "category": "ウイスキー", "name_ja": "デュワーズ", "price_ex": 440.0, "price_in": 484.0}, {"sheet": "メニュー", "category": "ソフトドリンク", "name_ja": "ウーロン茶", "price_ex": 350.0, "price_in": 385.0}, {"sheet": "メニュー", "category": "ソフトドリンク", "name_ja": "オレンジジュース", "price_ex": 350.0, "price_in": 385.0}, {"sheet": "メニュー", "category": "ソフトドリンク", "name_ja": "コーラ", "price_ex": 350.0, "price_in": 385.0}, {"sheet": "メニュー", "category": "ソフトドリンク", "name_ja": "ジンジャーエール", "price_ex": 350.0, "price_in": 385.0}, {"sheet": "メニュー", "category": "単品", "name_ja": "梅干し", "price_ex": 140.0, "price_in": 154.0}, {"sheet": "メニュー", "category": "単品", "name_ja": "カットレモン", "price_ex": 140.0, "price_in": 154.0}, {"sheet": "メニュー", "category": "串焼　＠160", "name_ja": "カシラ", "price_ex": 160.0, "price_in": 176.0}, {"sheet": "メニュー", "category": "串焼　＠160", "name_ja": "レバー", "price_ex": 160.0, "price_in": 176.0}, {"sheet": "メニュー", "category": "串焼　＠160", "name_ja": "タン", "price_ex": 160.0, "price_in": 176.0}, {"sheet": "メニュー", "category": "串焼　＠160", "name_ja": "ハツ", "price_ex": 160.0, "price_in": 176.0}, {"sheet": "メニュー", "category": "串焼　＠180", "name_ja": "テッポウ　＋", "price_ex": 20.0, "price_in": 22.0}, {"sheet": "メニュー", "category": "串焼　＠200", "name_ja": "ナンコツ　＋", "price_ex": 40.0, "price_in": 44.0}, {"sheet": "メニュー", "category": "串焼　＠180", "name_ja": "しいたけ  ※竹クシ", "price_ex": 180.0, "price_in": 198.0}, {"sheet": "メニュー", "category": "一品　250", "name_ja": "極太メンマ　　6本", "price_ex": 250.0, "price_in": 275.0}, {"sheet": "メニュー", "category": "一品　250", "name_ja": "ザーサイ　　70ｇ", "price_ex": 250.0, "price_in": 275.0}, {"sheet": "メニュー", "category": "一品　290", "name_ja": "枝豆　　　　約20本", "price_ex": 290.0, "price_in": 319.0}, {"sheet": "メニュー", "category": "一品　290", "name_ja": "味付け豆腐　　2切", "price_ex": 290.0, "price_in": 319.0}, {"sheet": "メニュー", "category": "一品　290", "name_ja": "たぬきやっこ　 2切", "price_ex": 290.0, "price_in": 319.0}, {"sheet": "メニュー", "category": "一品　290", "name_ja": "生ピーマン　8切", "price_ex": 290.0, "price_in": 319.0}, {"sheet": "メニュー", "category": "一品　290", "name_ja": "生きゅうり　　6本", "price_ex": 290.0, "price_in": 319.0}, {"sheet": "メニュー", "category": "一品　290", "name_ja": "ゴボマヨ　　　60ｇ", "price_ex": 290.0, "price_in": 319.0}, {"sheet": "メニュー", "category": "一品　380", "name_ja": "ポテマカ　　", "price_ex": 380.0, "price_in": 418.0}, {"sheet": "メニュー", "category": "一品　380", "name_ja": "二種盛り　枝豆15本＋メンマ5本　", "price_ex": 380.0, "price_in": 418.0}, {"sheet": "メニュー", "category": "一品　380", "name_ja": "わかめの酢の物", "price_ex": 380.0, "price_in": 418.0}, {"sheet": "メニュー", "category": "一品　380", "name_ja": "オニオンスライス", "price_ex": 380.0, "price_in": 418.0}, {"sheet": "メニュー", "category": "一品　380", "name_ja": "オニオンわかめ", "price_ex": 380.0, "price_in": 418.0}, {"sheet": "メニュー", "category": "一品　380", "name_ja": "白菜浅漬", "price_ex": 380.0, "price_in": 418.0}, {"sheet": "メニュー", "category": "一品　380", "name_ja": "冷やしトマト", "price_ex": 380.0, "price_in": 418.0}, {"sheet": "メニュー", "category": "一品　380", "name_ja": "自家製キムチ（きゅうり／白菜）", "price_ex": 380.0, "price_in": 418.0}, {"sheet": "メニュー", "category": null, "name_ja": "└　キムチ盛り合わせ", "price_ex": 580.0, "price_in": 638.0}, {"sheet": "メニュー", "category": "一品　480", "name_ja": "ポテトサラダ", "price_ex": 480.0, "price_in": 528.0}, {"sheet": "メニュー", "category": "一品　480", "name_ja": "ツナコーンサラダ", "price_ex": 480.0, "price_in": 528.0}, {"sheet": "メニュー", "category": "一品　480", "name_ja": "わかめサラダ", "price_ex": 480.0, "price_in": 528.0}, {"sheet": "メニュー", "category": "一品　480", "name_ja": "特製煮込み", "price_ex": 500.0, "price_in": 550.0}, {"sheet": "メニュー", "category": null, "name_ja": "└　煮込みハーフ", "price_ex": 290.0, "price_in": 319.0}, {"sheet": "メニュー", "category": "その他", "name_ja": "〇〇〇", "price_ex": 0.0, "price_in": 0.0}, {"sheet": "メニュー", "category": "その他", "name_ja": "〇〇〇", "price_ex": 0.0, "price_in": 0.0}, {"sheet": "メニュー", "category": "その他", "name_ja": "〇〇〇", "price_ex": 0.0, "price_in": 0.0}, {"sheet": "メニュー", "category": "その他", "name_ja": "〇〇〇", "price_ex": 0.0, "price_in": 0.0}, {"sheet": "メニュー", "category": null, "name_ja": "nan", "price_ex": null, "price_in": null}];
+const categories = ['すべて', "\u30d3\u30fc\u30eb", "\u65e5\u672c\u9152", "\u30b5\u30ef\u30fc\u985e", "\u30b5\u30ef\u30fc\u985e\u3000390", "\u30b5\u30ef\u30fc\u985e\u3000450", "\u6885\u9152", "\u30ef\u30a4\u30f3", "\u713c\u914e", "\u8ffd\u52a0\u30fb\u713c\u914e", "\u30a6\u30a4\u30b9\u30ad\u30fc", "\u30bd\u30d5\u30c8\u30c9\u30ea\u30f3\u30af", "\u5358\u54c1", "\u4e32\u713c\u3000\uff20160", "\u4e32\u713c\u3000\uff20180", "\u4e32\u713c\u3000\uff20200", "\u4e00\u54c1\u3000250", "\u4e00\u54c1\u3000290", "\u4e00\u54c1\u3000380", "\u672a\u5206\u985e", "\u4e00\u54c1\u3000480", "\u305d\u306e\u4ed6"];
+
+function calcTaxIncluded(base, rate, unit, method){
+  if(base==null) return 0;
+  const taxed = base * (1 + rate/100);
+  if(unit<=1){
+    return method==='floor' ? Math.floor(taxed) : Math.round(taxed);
+  }
+  const q = taxed / unit;
+  const val = method==='floor' ? Math.floor(q) : Math.round(q);
+  return val * unit;
+}
+
+let state = { cat: 'すべて', q: '' };
+let inputs = []; // menu inputs
+let otherInputs = []; // {qtyEl, priceEl}
+
+function buildTabs(){
+  const t = document.getElementById('tabs');
+  t.innerHTML = '';
+  categories.forEach(c => {
+    const el = document.createElement('button'); el.className='tab' + (c===state.cat?' active':''); el.textContent=c; el.addEventListener('click', ()=>{ state.cat=c; renderList(); });
+    t.appendChild(el);
+  });
+}
+
+function renderList(){
+  const rate = parseFloat(document.getElementById('taxRate').value || '10');
+  const unit = parseInt(document.getElementById('roundUnit').value || '1');
+  const method = document.getElementById('roundMethod').value || 'round';
+  document.getElementById('infoRate').textContent = rate + '%';
+
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  inputs = [];
+
+  const q = (state.q||'').toLowerCase();
+
+  items.forEach(it => {
+    const cat = (it.category && it.category.trim()!=='') ? it.category : '未分類';
+    if(state.cat!=='すべて' && cat!==state.cat) return;
+    const name = it.name_ja || '';
+    if(q && name.toLowerCase().indexOf(q)<0) return;
+
+    const unitPrice = (it.price_in!=null) ? it.price_in : calcTaxIncluded(it.price_ex||0, rate, unit, method);
+
+    const div = document.createElement('div'); div.className='item';
+    const nameDiv = document.createElement('div'); nameDiv.className='name'; nameDiv.innerHTML = (cat?`<div class=\"cat\">${cat}</div>`:'') + name;
+    const priceDiv = document.createElement('div'); priceDiv.className='price'; priceDiv.textContent = formatter.format(unitPrice);
+    const qty = document.createElement('input'); qty.type='number'; qty.min='0'; qty.step='1'; qty.placeholder='数量'; qty.dataset.unitPrice = unitPrice;
+    const line = document.createElement('div'); line.className='price'; line.textContent = formatter.format(0);
+
+    qty.addEventListener('input', ()=>{
+      const n = parseInt(qty.value||'0');
+      const up = parseFloat(qty.dataset.unitPrice);
+      line.textContent = formatter.format((isNaN(n)?0:n) * up);
+      updateTotals();
+    });
+
+    div.appendChild(nameDiv); div.appendChild(priceDiv); div.appendChild(qty); div.appendChild(line);
+    list.appendChild(div);
+    inputs.push(qty);
+  });
+
+  // Build other rows (5 lines)
+  const other = document.getElementById('otherList');
+  other.innerHTML = '';
+  otherInputs = [];
+  for(let i=1;i<=5;i++){
+    const row = document.createElement('div'); row.className='other-row';
+    const name = document.createElement('input'); name.type='text'; name.placeholder=`商品名 ${i}`; name.id=`otherName_${i}`;
+    const inc = document.createElement('input'); inc.type='number'; inc.min='0'; inc.step='1'; inc.placeholder='税込単価'; inc.id=`otherIn_${i}`;
+    const qty = document.createElement('input'); qty.type='number'; qty.min='0'; qty.step='1'; qty.placeholder='数量'; qty.id=`otherQty_${i}`;
+    const line = document.createElement('div'); line.className='price'; line.id=`otherLine_${i}`; line.textContent=formatter.format(0);
+
+    function recalc(){
+      const p = parseFloat(inc.value||'0');
+      const qv = parseInt(qty.value||'0');
+      const lt = (isNaN(p)?0:p) * (isNaN(qv)?0:qv);
+      line.textContent = formatter.format(lt);
+      updateTotals();
+    }
+
+    inc.addEventListener('input', recalc);
+    qty.addEventListener('input', recalc);
+
+    row.appendChild(name); row.appendChild(inc); row.appendChild(qty); row.appendChild(line);
+    other.appendChild(row);
+    otherInputs.push({qtyEl: qty, priceEl: inc});
+  }
+
+  updateTotals();
+}
+
+function updateTotals(){
+  let qty = 0, sum = 0;
+  // menu items
+  inputs.forEach(inp => {
+    const q = parseInt(inp.value || '0');
+    if(!isNaN(q)) qty += q;
+    const up = parseFloat(inp.dataset.unitPrice || '0');
+    sum += (isNaN(q)?0:q) * up;
+  });
+  // other rows
+  otherInputs.forEach(r => {
+    const q = parseInt(r.qtyEl.value || '0');
+    const p = parseFloat(r.priceEl.value || '0');
+    if(!isNaN(q)) qty += q;
+    sum += (isNaN(q)?0:q) * (isNaN(p)?0:p);
+  });
+
+  document.getElementById('qtyTotal').textContent = qty;
+  document.getElementById('grandTotal').textContent = formatter.format(sum);
+}
+
+window.addEventListener('DOMContentLoaded', ()=>{
+  buildTabs();
+  renderList();
+  document.getElementById('searchBox').addEventListener('input', (e)=>{ state.q = e.target.value; renderList(); });
+  document.getElementById('taxRate').addEventListener('input', ()=>{ renderList(); });
+  document.getElementById('roundUnit').addEventListener('change', ()=>{ renderList(); });
+  document.getElementById('roundMethod').addEventListener('change', ()=>{ renderList(); });
+  document.getElementById('clearBtn').addEventListener('click', ()=>{ inputs.forEach(i=>i.value=''); otherInputs.forEach(r=>{ r.qtyEl.value=''; }); updateTotals(); });
+  document.getElementById('printBtn').addEventListener('click', ()=>window.print());
+});
+</script>
+</body>
+</html>
